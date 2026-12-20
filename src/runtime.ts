@@ -97,6 +97,22 @@ export function capture(ctx: ExtensionCommandContext): Message[] {
   );
 }
 
+function captureSystemPrompt(ctx: ExtensionCommandContext): string {
+  const prompt = ctx.getSystemPrompt();
+  const options = ctx.getSystemPromptOptions?.();
+  if (!options?.model || options.forceSystemPrompt !== undefined || options.sections?.model)
+    return prompt;
+
+  // Pi 1.10 places its generated identity immediately before the final cwd section.
+  // Remove only that slot; the child SDK supplies its own identity on each request.
+  const { id, name, provider } = options.model;
+  const details = name === id ? `provider: ${provider}` : `id: ${id}, provider: ${provider}`;
+  const modelSection = `\n\n<model>\nYou are powered by the model ${name} (${details}).\n</model>`;
+  const cwdSection = `\n\n<cwd>\n${options.cwd.replaceAll("\\", "/")}\n</cwd>`;
+  const suffix = modelSection + cwdSection;
+  return prompt.endsWith(suffix) ? prompt.slice(0, -suffix.length) + cwdSection : prompt;
+}
+
 export function checkpoint(thread: Thread): Checkpoint {
   return structuredClone({
     version: 1,
@@ -176,7 +192,7 @@ export class Threads {
       id: randomUUID(),
       title: prompt,
       cwd: ctx.cwd,
-      systemPrompt: ctx.getSystemPrompt(),
+      systemPrompt: captureSystemPrompt(ctx),
       inheritedIds,
       manager,
       status: "idle",

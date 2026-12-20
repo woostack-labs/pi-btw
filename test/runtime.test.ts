@@ -20,6 +20,8 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import {
   createAssistantMessageEventStream,
+  contentText,
+  getCurrentSystemPrompt,
   getCurrentTools,
   type AssistantMessage,
   type ToolCall,
@@ -69,17 +71,15 @@ runtime.registerProvider("btw-fixture", {
   api: "openai-completions",
   apiKey: "fixture-not-a-secret",
   baseUrl: "https://invalid.example",
-  models: [
-    {
-      id: "test",
-      name: "test",
-      reasoning: false,
-      input: ["text"],
-      cost: zeroCost,
-      contextWindow: 100000,
-      maxTokens: 1000,
-    },
-  ],
+  models: ["test", "test-next"].map((id) => ({
+    id,
+    name: id,
+    reasoning: false,
+    input: ["text"],
+    cost: zeroCost,
+    contextWindow: 100000,
+    maxTokens: 1000,
+  })),
   streamSimple(model, context, options) {
     const stream = createAssistantMessageEventStream();
     const reply: AssistantMessage = {
@@ -211,6 +211,71 @@ test("real SDK: independent requests, frozen context, exact tools, stop, copy, p
   assert.equal(restoredThreads.list.length, 2);
   assert.ok(restoredThreads.list.every((thread) => !thread.session));
   await restoredThreads.dispose(false);
+});
+
+test("real SDK: follow-ups update the generated model section without removing authored mentions", async () => {
+  const oldSection =
+    "<model>\nYou are powered by the model test (provider: btw-fixture).\n</model>";
+  const newSection =
+    "<model>\nYou are powered by the model test-next (provider: btw-fixture).\n</model>";
+  const projectPrompt = `Project example to preserve verbatim:\n\n${oldSection}`;
+  const manager = SessionManager.inMemory(directory);
+  manager.appendMessage({ role: "user", content: oldSection, timestamp: Date.now() });
+  const { session: parent } = await createAgentSession({
+    cwd: directory,
+    model,
+    modelRuntime: runtime,
+    sessionManager: manager,
+    resourceLoader: resources(projectPrompt),
+    settingsManager: SettingsManager.inMemory(),
+  });
+  const threads = new Threads(() => {});
+  try {
+    await parent.bindExtensions({ mode: "tui" });
+    const ctx = parent.extensionRunner.createCommandContext();
+    const start = calls.length;
+    const thread = threads.create("first question", ctx);
+    threads.submit(thread, "first question", ctx);
+    await until(() => calls.length > start);
+    calls[start]!.finish("first answer");
+    await until(() => thread.status === "idle");
+
+    await parent.setModel(runtime.getModel("btw-fixture", "test-next")!);
+    threads.submit(thread, "follow-up question", ctx);
+    await until(() => calls.length > start + 1);
+    const followUp = calls[start + 1]!;
+    const prompt = getCurrentSystemPrompt(followUp.context.messages);
+    assert.equal(prompt.split(oldSection).length - 1, 1, "only the authored old label remains");
+    assert.ok(prompt.includes(projectPrompt));
+    assert.equal(prompt.split(newSection).length - 1, 1, "one generated current label");
+    const history = followUp.context.messages.filter((message) => message.role !== "system");
+    assert.deepEqual(
+      history.map((message) => [message.role, contentText(message.content)]),
+      [
+        ["user", oldSection],
+        ["user", "first question"],
+        ["assistant", "first answer"],
+        ["user", "follow-up question"],
+      ],
+    );
+    followUp.finish();
+    await until(() => thread.status === "idle");
+  } finally {
+    await threads.dispose(false);
+    parent.dispose();
+  }
+});
+
+test("older host prompt snapshots preserve model-like text without SDK model metadata", () => {
+  const ctx = context();
+  const prompt =
+    `Project instructions:\n\n<model>\nYou are powered by the model test (provider: btw-fixture).\n</model>` +
+    `\n\n<cwd>\n${directory.replaceAll("\\", "/")}\n</cwd>`;
+  ctx.getSystemPrompt = () => prompt;
+  const threads = new Threads(() => {});
+  assert.equal(threads.create("no prompt options method", ctx).systemPrompt, prompt);
+  ctx.getSystemPromptOptions = () => ({ cwd: directory });
+  assert.equal(threads.create("no model metadata", ctx).systemPrompt, prompt);
 });
 
 test("real SDK executes local read and structurally rejects write, with no filesystem mutation", async () => {
