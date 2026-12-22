@@ -1,31 +1,21 @@
 # Persistence and recovery
 
-This page covers where side threads are saved, what is restored after a reload or restart, and
-what happens to requests that were still running.
+Side threads are saved in the **main session file** as hidden, versioned entries
+(`howarewoo.btw.v1`). They stay out of the main conversation and its model context, but they can
+hold the same sensitive content, so protect the file accordingly. With `--no-session`, threads
+exist only in memory.
 
-## Where threads are saved
+## After a reload or restart
 
-Thread snapshots and SDK transcripts are stored in versioned, hidden custom entries
-(`howarewoo.btw.v1`) in the **parent session file**. These entries do not enter the parent's
-model context and do not create visible save notes. They can contain the same sensitive
-conversation/project information as the parent; protect the session file accordingly.
+A thread is saved when it is created and after each message. Reloading, quitting, switching
+sessions or moving to another branch stops running requests. A request that had not finished comes
+back as **interrupted** and is never resent on its own, so it costs nothing until you send a
+follow-up. A crash can lose the part of a reply that arrived after the last save.
 
-## Checkpoints and interrupted turns
-
-Creation and meaningful message/turn checkpoints are saved. Restoration reads only the
-current session branch. Unfinished restored turns become **interrupted**, and no paid
-request is automatically replayed. An abrupt crash can lose an unfinished streaming tail
-since the last checkpoint. Resume manually with a follow-up if you want another call.
-
-## Reloads, branches and ephemeral sessions
-
-Clean reload, shutdown, session replacement, and tree navigation stop/dispose the affected
-children. Late async completions cannot append into a replacement branch/session. Returning
-to an older branch restores its last saved state rather than importing another branch's threads.
-Drafts and viewport positions are runtime-only and are not restored after restart/reload.
-`--no-session` parent sessions are ephemeral, including their BTW checkpoints.
+Only threads from the current session branch are restored. Returning to an older branch brings back
+its own threads as they were last saved.
 
 ## Long threads
 
-No automatic compaction or retry is enabled in child sessions. Very long side threads may
-hit provider context limits and fail visibly; start a fresh `/btw <prompt>` when needed.
+Side threads are not compacted or retried automatically. A very long one can reach the provider's
+context limit and fail with an error; start a new `/btw <prompt>` when that happens.
