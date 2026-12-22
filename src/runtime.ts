@@ -89,7 +89,7 @@ export function messages(thread: Thread): Message[] {
 }
 
 // Parent system/tool patches must not import executable declarations into the child.
-export function capture(ctx: ExtensionCommandContext): Message[] {
+function capture(ctx: ExtensionCommandContext): Message[] {
   return structuredClone(
     convertToLlm(
       buildSessionContext(ctx.sessionManager.getEntries(), ctx.sessionManager.getLeafId()).messages,
@@ -99,8 +99,8 @@ export function capture(ctx: ExtensionCommandContext): Message[] {
 
 function captureSystemPrompt(ctx: ExtensionCommandContext): string {
   const prompt = ctx.getSystemPrompt();
-  const options = ctx.getSystemPromptOptions?.();
-  if (!options?.model || options.forceSystemPrompt !== undefined || options.sections?.model)
+  const options = ctx.getSystemPromptOptions();
+  if (!options.model || options.forceSystemPrompt !== undefined || options.sections?.model)
     return prompt;
 
   // Pi 1.10 places its generated identity immediately before the final cwd section.

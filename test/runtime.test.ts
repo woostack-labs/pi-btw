@@ -140,6 +140,7 @@ function context(manager = SessionManager.inMemory(directory)) {
     modelRegistry: new ModelRegistry(runtime),
     sessionManager: manager,
     getSystemPrompt: () => "Project instruction: preserve invariants.",
+    getSystemPromptOptions: () => ({ cwd: directory }),
     ui: { theme, notify() {} },
   } as unknown as ExtensionCommandContext;
 }
@@ -266,15 +267,13 @@ test("real SDK: follow-ups update the generated model section without removing a
   }
 });
 
-test("older host prompt snapshots preserve model-like text without SDK model metadata", () => {
+test("Pi 1.5.2 prompt snapshots preserve model-like text without SDK model metadata", () => {
   const ctx = context();
   const prompt =
     `Project instructions:\n\n<model>\nYou are powered by the model test (provider: btw-fixture).\n</model>` +
     `\n\n<cwd>\n${directory.replaceAll("\\", "/")}\n</cwd>`;
   ctx.getSystemPrompt = () => prompt;
   const threads = new Threads(() => {});
-  assert.equal(threads.create("no prompt options method", ctx).systemPrompt, prompt);
-  ctx.getSystemPromptOptions = () => ({ cwd: directory });
   assert.equal(threads.create("no model metadata", ctx).systemPrompt, prompt);
 });
 

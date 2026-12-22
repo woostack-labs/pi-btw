@@ -26,7 +26,7 @@ export function safe(text: string): string {
 
 // Inputs are sanitized before native rendering. Only native SGR survives the output boundary,
 // not OSC links/shell zones, image protocols or cursor-control sequences.
-export function nativeText(text: string): string {
+function nativeText(text: string): string {
   return text
     .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "")
     .split(/(\x1b\[[0-9;:]*m)/g)
@@ -43,11 +43,6 @@ function safeValue(value: unknown): unknown {
   return value;
 }
 
-type Messages = Message[];
-export type ThreadDependencies = Readonly<{
-  tui: TUI;
-  cwd: string;
-}>;
 export type LiveTool = {
   toolCallId: string;
   toolName: string;
@@ -64,7 +59,7 @@ const textContent = (content: readonly { type: string; text?: string; mimeType?:
   );
 
 /** Sanitized observer projection using Pi's native chat and tool components. */
-export function createNativeThread({ tui, cwd }: ThreadDependencies) {
+export function createNativeThread({ tui, cwd }: { tui: TUI; cwd: string }) {
   const renderers = new Map<string, ToolRenderers>(
     [
       createReadToolDefinition(cwd),
@@ -81,8 +76,8 @@ export function createNativeThread({ tui, cwd }: ThreadDependencies) {
   return {
     render(
       ref: string,
-      messages: Messages,
-      partial: Messages[number] | undefined,
+      messages: Message[],
+      partial: Message | undefined,
       live: LiveTool | undefined,
       width: number,
     ): string[] {
@@ -213,15 +208,13 @@ export function createNativeThread({ tui, cwd }: ThreadDependencies) {
           }
         } else if (message.role === "toolResult") {
           if (!toolIds.has(message.toolCallId)) tool(message.toolName, message.toolCallId, {});
-        } else if ("content" in message) {
+        } else {
           const text =
             typeof message.content === "string"
               ? safe(message.content)
-              : Array.isArray(message.content)
-                ? textContent(message.content)
-                    .map((block) => block.text)
-                    .join("\n")
-                : "";
+              : textContent(message.content)
+                  .map((block) => block.text)
+                  .join("\n");
           append("user:" + index, text, () => new UserMessageComponent(text, getMarkdownTheme()));
         }
       });

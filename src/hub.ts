@@ -30,7 +30,7 @@ const statusIndicators = {
   interrupted: { glyph: "○", color: "warning" },
 } satisfies Record<Status, { glyph: string; color: ThemeColor }>;
 
-export function layout(width: number, rows: number) {
+function layout(width: number, rows: number) {
   const height = Math.max(1, Math.floor(rows * 0.9));
   const inner = Math.max(1, width - 4);
   const roster = width >= 76 ? Math.min(32, Math.floor(inner / 3)) : 0;
