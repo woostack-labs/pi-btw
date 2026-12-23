@@ -103,14 +103,13 @@ function captureSystemPrompt(ctx: ExtensionCommandContext): string {
   if (!options.model || options.forceSystemPrompt !== undefined || options.sections?.model)
     return prompt;
 
-  // Pi 1.10 places its generated identity immediately before the final cwd section.
-  // Remove only that slot; the child SDK supplies its own identity on each request.
-  const { id, name, provider } = options.model;
-  const details = name === id ? `provider: ${provider}` : `id: ${id}, provider: ${provider}`;
-  const modelSection = `\n\n<model>\nYou are powered by the model ${name} (${details}).\n</model>`;
-  const cwdSection = `\n\n<cwd>\n${options.cwd.replaceAll("\\", "/")}\n</cwd>`;
-  const suffix = modelSection + cwdSection;
-  return prompt.endsWith(suffix) ? prompt.slice(0, -suffix.length) + cwdSection : prompt;
+  // Pi writes its generated identity right before the cwd section; sections added for a run
+  // follow. Remove only that slot (the last match, since authored text comes earlier); the
+  // child SDK supplies its own identity on each request.
+  return prompt.replace(
+    /^([\s\S]*)\n\n<model>\nYou are powered by the model .+\n<\/model>(?=\n\n<cwd>\n)/,
+    "$1",
+  );
 }
 
 export function checkpoint(thread: Thread): Checkpoint {
