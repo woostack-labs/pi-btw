@@ -267,6 +267,68 @@ test("real SDK: follow-ups update the generated model section without removing a
   }
 });
 
+test("real SDK: a thread started during a run follows model changes when sections come after the model", async () => {
+  const label = (id: string) =>
+    `<model>\nYou are powered by the model ${id} (provider: btw-fixture).\n</model>`;
+  const projectPrompt = `Project example to preserve verbatim:\n\n${label("test")}\n\n<cwd>\n/example\n</cwd>`;
+  const notes = `Authored notes that mention a model:\n\n${label("test")}`;
+  const extensionRuntime = createExtensionRuntime();
+  const extension = await loadExtensionFromFactory(
+    (pi) => {
+      pi.on("before_agent_start", (event) => {
+        event.systemPromptOptions.sections.notes = notes;
+      });
+    },
+    directory,
+    createEventBus(),
+    extensionRuntime,
+    "<notes>",
+  );
+  const loader = resources(projectPrompt);
+  loader.getExtensions = () => ({
+    extensions: [extension],
+    errors: [],
+    runtime: extensionRuntime,
+  });
+  const { session: parent } = await createAgentSession({
+    cwd: directory,
+    model,
+    modelRuntime: runtime,
+    sessionManager: SessionManager.inMemory(directory),
+    resourceLoader: loader,
+    settingsManager: SettingsManager.inMemory(),
+  });
+  const threads = new Threads(() => {});
+  try {
+    await parent.bindExtensions({ mode: "tui" });
+    const ctx = parent.extensionRunner.createCommandContext();
+    const start = calls.length;
+    const run = parent.prompt("main question");
+    await until(() => calls.length > start);
+    const thread = threads.create("side question", ctx);
+    calls[start]!.finish();
+    await run;
+    threads.submit(thread, "side question", ctx);
+    await until(() => calls.length > start + 1);
+    calls[start + 1]!.finish();
+    await until(() => thread.status === "idle");
+
+    await parent.setModel(runtime.getModel("btw-fixture", "test-next")!);
+    threads.submit(thread, "follow-up question", ctx);
+    await until(() => calls.length > start + 2);
+    const prompt = getCurrentSystemPrompt(calls[start + 2]!.context.messages);
+    assert.ok(prompt.includes(projectPrompt));
+    assert.ok(prompt.includes(`<notes>\n${notes}\n</notes>`));
+    assert.equal(prompt.split(label("test")).length - 1, 2, "only the authored labels remain");
+    assert.equal(prompt.split(label("test-next")).length - 1, 1, "one generated current label");
+    calls[start + 2]!.finish();
+    await until(() => thread.status === "idle");
+  } finally {
+    await threads.dispose(false);
+    parent.dispose();
+  }
+});
+
 test("Pi 1.5.2 prompt snapshots preserve model-like text without SDK model metadata", () => {
   const ctx = context();
   const prompt =
