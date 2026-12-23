@@ -2,7 +2,13 @@
 
 ## [Unreleased]
 
-- Add npm version and monthly download badges to the README.
+## [0.1.3]
+
+- Fix follow-ups naming two models. On Pi 1.9.1 and newer, if you changed the main chat's model and then sent a follow-up in an existing `/btw` thread, the instructions sent with it named both the old model and the current one. They now name only the current one. The request itself always went to the current model.
+- Works with Pi 1.5.2 and newer. The fix above needs Pi 1.10.0 or newer to cover every thread: on Pi 1.9.1, a thread started after a model change can still name two models.
+- Threads saved by 0.1.2 still open and work, but keep the old model's name in their instructions. If you have changed models since, start a new thread with `/btw <prompt>`.
+- Shorten the README and move the details into separate guides for installing and updating, the hub, saved threads and what a thread can read.
+- The repository has moved to [woostack-labs/pi-btw](https://github.com/woostack-labs/pi-btw). The npm package name is the same, so npm installs need no change.
 
 ## [0.1.2]
 
