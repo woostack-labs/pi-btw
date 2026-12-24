@@ -1,6 +1,6 @@
 {
   "name": "@howarewoo/pi-btw",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Pi coding agent extension for concurrent read-only /btw side conversations with saved thread history.",
   "keywords": [
     "btw",
